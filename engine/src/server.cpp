@@ -10,6 +10,8 @@
 #include <thread>
 #include <unordered_map>
 
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -108,7 +110,11 @@ public:
                 conn->id = next_conn_++;
                 conn->fd_in = cfd;
                 conn->fd_out = cfd;
-                std::thread([this, conn] { reader(conn); }).detach();
+                fprintf(stderr, "[server] 连接 #%llu 已建立\n", (unsigned long long) conn->id);
+                std::thread([this, conn] {
+                    reader(conn);
+                    fprintf(stderr, "[server] 连接 #%llu 已断开\n", (unsigned long long) conn->id);
+                }).detach();
             }
         });
         worker();
@@ -117,6 +123,52 @@ public:
         ::close(lfd);
         acceptor.join();
         ::unlink(path.c_str());
+        return 0;
+    }
+
+    int serve_tcp(int port) {
+        const int lfd = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (lfd < 0) {
+            perror("socket");
+            return 1;
+        }
+        int one = 1;
+        ::setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = htons((uint16_t) port);
+        if (::bind(lfd, (sockaddr *) &addr, sizeof(addr)) < 0 || ::listen(lfd, 8) < 0) {
+            perror("bind/listen");
+            return 1;
+        }
+        fprintf(stderr, "[server] 监听 127.0.0.1:%d\n", port);
+
+        std::thread acceptor([this, lfd] {
+            while (!stopping_.load()) {
+                int cfd = ::accept(lfd, nullptr, nullptr);
+                if (cfd < 0) {
+                    if (errno == EINTR) {
+                        continue;
+                    }
+                    break;
+                }
+                auto conn = std::make_shared<Conn>();
+                conn->id = next_conn_++;
+                conn->fd_in = cfd;
+                conn->fd_out = cfd;
+                fprintf(stderr, "[server] 连接 #%llu 已建立\n", (unsigned long long) conn->id);
+                std::thread([this, conn] {
+                    reader(conn);
+                    fprintf(stderr, "[server] 连接 #%llu 已断开\n", (unsigned long long) conn->id);
+                }).detach();
+            }
+        });
+        worker();
+        stopping_.store(true);
+        ::shutdown(lfd, SHUT_RDWR);
+        ::close(lfd);
+        acceptor.join();
         return 0;
     }
 
@@ -165,9 +217,13 @@ private:
         try {
             req = json::parse(text);
         } catch (const json::exception & e) {
+            fprintf(stderr, "[server] 连接 #%llu 的 JSON 解析失败：%s（前 80 字节：%.80s）\n",
+                    (unsigned long long) conn->id, e.what(), text.c_str());
             send(conn, json{{"type", "error"}, {"message", std::string("JSON 解析失败：") + e.what()}});
             return;
         }
+        fprintf(stderr, "[server] 连接 #%llu 收到 %s\n", (unsigned long long) conn->id,
+                req.is_object() ? req.value("op", "run").c_str() : "非对象");
         if (req.is_object()) {
             const std::string op = req.value("op", "run");
             if (op == "cancel") {
@@ -243,6 +299,9 @@ int run_server(Engine & engine, const ServerConfig & cfg) {
     if (cfg.stdio) {
         server.serve_stdio();
         return 0;
+    }
+    if (cfg.tcp_port > 0) {
+        return server.serve_tcp(cfg.tcp_port);
     }
     return server.serve_socket(cfg.socket_path);
 }

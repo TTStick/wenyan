@@ -20,6 +20,7 @@ void usage(const char * argv0) {
             "  --styles <目录>       风格卡目录，里面的 .json 会在启动时载入（默认 styles）\n"
             "  --stdio               从标准输入读请求、往标准输出写事件（默认）\n"
             "  --socket, -s <路径>   改为监听 Unix 域套接字\n"
+            "  --tcp <端口>          改为监听 127.0.0.1 的 TCP 端口（Android 上推荐）\n"
             "  --ctx <n>             缓存容量，单位 token（默认 16384）\n"
             "  --threads, -t <n>     计算线程数（默认 8）\n"
             "  --ngl <n>             放到 GPU 的层数（默认全部）\n"
@@ -33,6 +34,7 @@ int main(int argc, char ** argv) {
     std::string model_path;
     std::string styles_dir = "styles";
     std::string socket_path;
+    int tcp_port = 0;
     bool stdio = true;
     bool trace = false;
     int n_ctx = 16384;
@@ -56,6 +58,9 @@ int main(int argc, char ** argv) {
             stdio = true;
         } else if (std::strcmp(a, "--socket") == 0 || std::strcmp(a, "-s") == 0) {
             socket_path = next(a);
+            stdio = false;
+        } else if (std::strcmp(a, "--tcp") == 0) {
+            tcp_port = std::atoi(next(a));
             stdio = false;
         } else if (std::strcmp(a, "--ctx") == 0) {
             n_ctx = std::atoi(next(a));
@@ -103,5 +108,6 @@ int main(int argc, char ** argv) {
     wenyan::ServerConfig cfg;
     cfg.stdio = stdio;
     cfg.socket_path = socket_path;
+    cfg.tcp_port = tcp_port;
     return wenyan::run_server(engine, cfg);
 }
