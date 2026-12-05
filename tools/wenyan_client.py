@@ -7,6 +7,10 @@
 用法：
     python3 tools/wenyan_client.py --model models/Qwen3.5-0.8B-Q4_K_M.gguf --demo
     python3 tools/wenyan_client.py --model models/Qwen3.5-0.8B-Q4_K_M.gguf --cases tools/cases.jsonl --out out.jsonl
+
+驱动手机上的引擎（先 adb forward tcp:8799 tcp:8799）：
+    python3 tools/wenyan_client.py --model x --tcp 8799 --demo
+    python3 tools/wenyan_client.py --model x --tcp 8799 --cases engine/eval/cases.jsonl --out out.jsonl
 """
 
 import argparse
@@ -34,19 +38,32 @@ DEMO = [
 
 
 class Engine:
-    def __init__(self, binary, model, styles=None, extra_args=(), stderr=None):
+    """按行读写的传输层：可以是本机 stdio，也可以是已经 adb forward 到本机的 TCP 端口。"""
+
+    def __init__(self, binary, model, styles=None, extra_args=(), stderr=None, tcp=None):
         styles = styles or str(ROOT / "engine" / "styles")
+        self.proc = None
+        self.sock = None
+        if tcp:
+            import socket
+            self.sock = socket.create_connection(("127.0.0.1", tcp), timeout=600)
+            self.sock.settimeout(600)
+            self.out = self.sock.makefile("w", encoding="utf-8", newline="\n")
+            self.inp = self.sock.makefile("r", encoding="utf-8")
+            return
         args = [str(binary), "--model", str(model), "--styles", str(styles), "--stdio"] + list(extra_args)
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True,
                                      encoding="utf-8", bufsize=1)
+        self.out = self.proc.stdin
+        self.inp = self.proc.stdout
 
     def send(self, req):
-        self.proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
-        self.proc.stdin.flush()
+        self.out.write(json.dumps(req, ensure_ascii=False) + "\n")
+        self.out.flush()
 
     def read_event(self, timeout=None):
         # readline 不带超时；超时靠外层计时，生成卡死时由调用方 kill。
-        line = self.proc.stdout.readline()
+        line = self.inp.readline()
         if not line:
             raise RuntimeError("引擎关闭了输出")
         return json.loads(line)
@@ -80,6 +97,14 @@ class Engine:
                 return ev
 
     def close(self):
+        if self.sock is not None:
+            try:
+                self.out.close()
+                self.inp.close()
+                self.sock.close()
+            except OSError:
+                pass
+            return
         try:
             self.proc.stdin.close()
             self.proc.wait(timeout=10)
@@ -141,7 +166,9 @@ def run_cases(engine, cases, out_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True)
+    ap.add_argument("--model", help="GGUF 模型；--tcp 模式下模型由手机上的引擎自己加载，这里随便填")
+    ap.add_argument("--tcp", type=int, default=None,
+                    help="不启动本机引擎，改为连接这个本机端口（配合 adb forward tcp:端口 tcp:端口）")
     ap.add_argument("--binary", default=str(ROOT / "engine" / "build-macos" / "wenyan-engine"))
     ap.add_argument("--styles", default=None)
     ap.add_argument("--threads", type=int, default=8)
@@ -153,13 +180,18 @@ def main():
     ap.add_argument("--prompt", nargs=3, metavar=("TASK", "STYLE", "TEXT"), help="只看提示词，不生成")
     args = ap.parse_args()
 
-    extra = ["--threads", str(args.threads), "--ctx", str(args.ctx)]
-    if args.trace:
-        extra.append("--trace")
-    kwargs = {}
-    if not args.trace:
-        kwargs["stderr"] = subprocess.DEVNULL
-    engine = Engine(args.binary, args.model, args.styles, extra, **kwargs)
+    if args.tcp:
+        engine = Engine(args.binary, args.model, args.styles, tcp=args.tcp)
+    else:
+        if not args.model:
+            ap.error("--model 是必需的（除非用 --tcp 连接手机上的引擎）")
+        extra = ["--threads", str(args.threads), "--ctx", str(args.ctx)]
+        if args.trace:
+            extra.append("--trace")
+        kwargs = {}
+        if not args.trace:
+            kwargs["stderr"] = subprocess.DEVNULL
+        engine = Engine(args.binary, args.model, args.styles, extra, **kwargs)
     try:
         if not engine.wait_ready():
             print("引擎没有在限定时间内就绪", file=sys.stderr)

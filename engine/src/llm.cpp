@@ -376,6 +376,18 @@ void Llm::drop_prefix(const std::string & key) {
     prefixes_.erase(it);
 }
 
+void Llm::drop_prefixes_where(const std::function<bool(const std::string &)> & pred) {
+    std::vector<std::string> keys;
+    for (const auto & kv : prefixes_) {
+        if (pred(kv.first)) {
+            keys.push_back(kv.first);
+        }
+    }
+    for (const auto & k : keys) {
+        drop_prefix(k);
+    }
+}
+
 void Llm::drop_prefixes_with_key_prefix(const std::string & key_prefix) {
     std::vector<std::string> keys;
     for (const auto & kv : prefixes_) {

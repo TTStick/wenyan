@@ -49,9 +49,10 @@ struct Prefix {
 
 class Llm {
 public:
-    // 每条序列能用的上下文 = n_ctx / kMaxSeq。前缀约 600 token，加上最长 512 token 的输出，
-    // 单条序列至少要 1200 个位置；16k 上下文下 8 条序列各 2048 个位置，够用。
-    static constexpr int kMaxSeq = 8;
+    // 每条序列能用的上下文 = n_ctx / kMaxSeq。前缀约 500–850 token，加上最长 512 token 的输出，
+    // 单条序列至少要 1400 个位置。三张风格卡各四个任务就要十几条常驻序列，
+    // 所以 32k 上下文配 16 条序列，每条 2048 个位置：既放得下前缀，也不会互相挤掉。
+    static constexpr int kMaxSeq = 16;
 
     Llm() = default;
     ~Llm();
@@ -76,6 +77,8 @@ public:
     // 丢掉一条前缀，释放它占的缓存。
     void drop_prefix(const std::string & key);
     void drop_prefixes_with_key_prefix(const std::string & key_prefix);
+    // 按条件丢前缀（换风格卡时丢掉别的卡的动作条前缀，不然序列槽不够）。
+    void drop_prefixes_where(const std::function<bool(const std::string &)> & pred);
 
     // 在前缀后接上 input，独立采样 n_samples 次。各样本把前缀缓存复制一份、并行解码，
     // 所以三个候选的耗时接近一个。无论成败，结束后都会撤掉这次的临时缓存，前缀保持可复用。

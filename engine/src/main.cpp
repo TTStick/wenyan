@@ -21,10 +21,11 @@ void usage(const char * argv0) {
             "  --stdio               从标准输入读请求、往标准输出写事件（默认）\n"
             "  --socket, -s <路径>   改为监听 Unix 域套接字\n"
             "  --tcp <端口>          改为监听 127.0.0.1 的 TCP 端口（Android 上推荐）\n"
-            "  --ctx <n>             缓存容量，单位 token（默认 16384）\n"
+            "  --ctx <n>             缓存容量，单位 token（默认 32768）\n"
             "  --threads, -t <n>     计算线程数（默认 8）\n"
             "  --ngl <n>             放到 GPU 的层数（默认全部）\n"
-            "  --trace               往标准错误输出每个请求的耗时和 token 数\n",
+            "  --trace               往标准错误输出每个请求的耗时和 token 数\n"
+            "  --no-warmup           启动后不预热各风格卡的前缀（跑分时用）\n",
             wenyan::Engine::version(), argv0);
 }
 
@@ -37,7 +38,8 @@ int main(int argc, char ** argv) {
     int tcp_port = 0;
     bool stdio = true;
     bool trace = false;
-    int n_ctx = 16384;
+    bool warmup = true;
+    int n_ctx = 32768;
     int n_threads = 8;
     int ngl = 99;
 
@@ -70,6 +72,8 @@ int main(int argc, char ** argv) {
             ngl = std::atoi(next(a));
         } else if (std::strcmp(a, "--trace") == 0) {
             trace = true;
+        } else if (std::strcmp(a, "--no-warmup") == 0) {
+            warmup = false;
         } else if (std::strcmp(a, "-h") == 0 || std::strcmp(a, "--help") == 0) {
             usage(argv[0]);
             return 0;
@@ -104,6 +108,10 @@ int main(int argc, char ** argv) {
         fprintf(stderr, " %s", id.c_str());
     }
     fprintf(stderr, "\n[engine] 就绪，等待请求\n");
+    if (warmup) {
+        // 前缀第一次算要几秒，放到后台先把每张卡都备好，用户真正打字时就不用等。
+        engine.start_warmup({}, {});
+    }
 
     wenyan::ServerConfig cfg;
     cfg.stdio = stdio;

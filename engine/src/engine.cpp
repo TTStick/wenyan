@@ -1,6 +1,7 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -25,6 +26,9 @@ const char * kRewriteCue = "请把这句话按我的风格重说一遍（不是�
 const char * kRewriteTail = "」";
 const char * kParagraphCue = "请把下面这段话润色一下，意思、事实和分段都不变：\n「";
 const char * kParagraphTail = "」";
+
+// 动作条上固定的几条指令。预热它们，第一次点按就不用等几秒算前缀。
+const char * kBuiltinActions[] = {"更温柔", "更坚定", "更简短", "更自然"};
 
 std::string trim(const std::string & s) {
     size_t b = s.find_first_not_of(" \t\r\n");
@@ -83,14 +87,26 @@ int64_t stop_at_sentence_end(const std::string & visible) {
     return nl != std::string::npos ? (int64_t) nl : -1;
 }
 
-// 联想：写到第一个停顿标点就停（标点不算），最多 8 个字。
+// 联想：接到一个停顿就停（标点不算），最多 8 个字。
+// 开头的标点是正常的接续——「今天有点累」本来就该接「，早点睡吧」——
+// 所以开头的那个标点要留着，从它后面再开始找下一个停顿。
 int64_t stop_at_phrase(const std::string & visible) {
-    const size_t mark = min_mark(visible, {"，", "。", "！", "？", "、", "；", "：", ",", ".", "!", "?", ":", "…", "～", "~",
-                                           "—", "\n"});
-    if (mark != std::string::npos) {
-        return (int64_t) mark;
+    static const char * marks[] = {"，", "。", "！", "？", "、", "；", "：", ",", ".", "!", "?", ":", "…",
+                                   "～", "~", "—", "\n"};
+    size_t from = 0;
+    for (const char * m : marks) {
+        const size_t len = std::strlen(m);
+        if (len <= visible.size() && visible.compare(0, len, m) == 0) {
+            from = len;
+            break;
+        }
     }
-    size_t i = 0;
+    const size_t mark = min_mark(visible.substr(from), {"，", "。", "！", "？", "、", "；", "：", ",", ".", "!", "?",
+                                                        ":", "…", "～", "~", "—", "\n"});
+    if (mark != std::string::npos) {
+        return (int64_t) (from + mark);
+    }
+    size_t i = from;
     int chars = 0;
     while (i < visible.size()) {
         const unsigned char c = (unsigned char) visible[i];
@@ -427,6 +443,25 @@ void Engine::handle(const json & req, const Emit & emit, const std::function<boo
     }
     const std::string op = req.value("op", "run");
     const int64_t id = req.value("id", 0);
+    // 预热是在后台线程里做的，它和请求共用一份模型缓存，所以统一用这把锁。
+    // 只有 warmup 自己不进锁，它按前缀逐个加锁，请求可以插在中间跑。
+    if (op == "warmup") {
+        std::vector<std::string> styles;
+        std::vector<std::string> tasks;
+        if (req.contains("styles")) {
+            styles = req.at("styles").get<std::vector<std::string>>();
+        }
+        if (req.contains("tasks")) {
+            tasks = req.at("tasks").get<std::vector<std::string>>();
+        }
+        start_warmup(styles, tasks);
+        emit(json{{"id", id}, {"type", "warmup_started"}});
+        return;
+    }
+    // 先登记"有真实请求在等"，再抢锁：预热线程看到它就把位置让出来。
+    ++requests_waiting_;
+    std::lock_guard<std::mutex> lk(mu_);
+    --requests_waiting_;
     if (op == "ping") {
         emit(json{{"id", id}, {"type", "pong"}});
     } else if (op == "stats") {
@@ -475,6 +510,127 @@ json Engine::stats() const {
     out["requests"] = llm_.total_requests();
     out["generated_tokens"] = llm_.total_generated();
     return out;
+}
+
+Engine::~Engine() {
+    warmup_stop_ = true;
+    if (warmup_thread_.joinable()) {
+        warmup_thread_.join();
+    }
+}
+
+void Engine::start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks) {
+    std::vector<std::string> want_styles = styles.empty() ? style_order_ : styles;
+    std::vector<std::string> want_tasks = tasks;
+    if (want_tasks.empty()) {
+        want_tasks = {"predict", "complete", "rewrite_last", "rewrite_paragraph"};
+    }
+    if (want_styles.empty() || want_tasks.empty()) {
+        return;
+    }
+    // 指定了当前卡（App 连上来时会这么发）：别的卡的动作条前缀先清掉，
+    // 否则「每张卡四个动作 + 每张卡三个任务」会超过序列槽上限，互相挤。
+    if (!styles.empty()) {
+        std::lock_guard<std::mutex> lk(mu_);
+        const std::string keep = styles.front() + "/";
+        llm_.drop_prefixes_where([&](const std::string & key) {
+            return key.find("/action/") != std::string::npos && key.compare(0, keep.size(), keep) != 0;
+        });
+    }
+    {
+        std::lock_guard<std::mutex> lk(pending_mu_);
+        // 已经有一轮在跑：记下来，它收尾时会接着排下一轮，不会把这次请求吞掉。
+        if (warmup_running_) {
+            pending_.push_back({want_styles, want_tasks});
+            return;
+        }
+        warmup_running_ = true;
+    }
+    if (warmup_thread_.joinable()) {
+        warmup_thread_.join();  // 上一轮已经结束，回收线程对象
+    }
+    warmup_stop_ = false;
+    warmup_thread_ = std::thread([this, want_styles, want_tasks] {
+        std::vector<std::string> styles_todo = want_styles;
+        std::vector<std::string> tasks_todo = want_tasks;
+        while (true) {
+            warmup_loop(styles_todo, tasks_todo);
+            std::lock_guard<std::mutex> lk(pending_mu_);
+            if (pending_.empty() || warmup_stop_) {
+                warmup_running_ = false;
+                return;
+            }
+            styles_todo = pending_.front().first;
+            tasks_todo = pending_.front().second;
+            pending_.pop_front();
+        }
+    });
+}
+
+void Engine::warmup_loop(std::vector<std::string> styles, std::vector<std::string> tasks) {
+    const auto t_all = std::chrono::steady_clock::now();
+    int done = 0;
+    int failed = 0;
+    for (const auto & style_id : styles) {
+        for (const auto & task_name : tasks) {
+            if (warmup_stop_) {
+                return;
+            }
+            // 有真实请求在等就把位置让出来：每次最多让 3 秒，然后继续排自己的队。
+            for (int i = 0; i < 60 && requests_waiting_ > 0; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            Task task;
+            if (!parse_task(task_name, task)) {
+                continue;
+            }
+            std::lock_guard<std::mutex> lk(mu_);
+            auto it = styles_.find(style_id);
+            if (it == styles_.end()) {
+                continue;
+            }
+            // 已经有缓存的前缀会直接命中，不会重算。
+            const auto t0 = std::chrono::steady_clock::now();
+            std::string err;
+            Prefix * p = ensure_task_prefix(style_id, it->second, prompt_task(task), "medium", "", err);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (!p) {
+                ++failed;
+                fprintf(stderr, "[warm] %s/%s 失败：%s\n", style_id.c_str(), task_name.c_str(), err.c_str());
+            } else {
+                ++done;
+                if (trace_) {
+                    fprintf(stderr, "[warm] %s/%s 就绪：%zu token，%.0f ms\n", style_id.c_str(), task_name.c_str(),
+                            p->tokens.size(), ms);
+                }
+            }
+        }
+    }
+    // 动作条上固定的几条：预热过，第一次点按就不必现算前缀。
+    // 只给第一张卡（启动时的默认卡，或调用方指定的当前卡）预热，不然槽位不够。
+    for (const char * action : kBuiltinActions) {
+        if (styles.empty() || warmup_stop_) {
+            return;
+        }
+        const std::string & style_id = styles.front();
+        for (int i = 0; i < 60 && requests_waiting_ > 0; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = styles_.find(style_id);
+        if (it == styles_.end()) {
+            continue;
+        }
+        std::string err;
+        if (ensure_task_prefix(style_id, it->second, Task::Action, "medium", action, err)) {
+            ++done;
+        } else if (trace_) {
+            fprintf(stderr, "[warm] %s/action/%s 失败：%s\n", style_id.c_str(), action, err.c_str());
+        }
+    }
+    const double total_s =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t_all).count();
+    fprintf(stderr, "[warm] 预热 %d 条，失败 %d 条，共 %.1f s\n", done, failed, total_s);
 }
 
 }  // namespace wenyan

@@ -1,7 +1,12 @@
 #pragma once
 
+#include <atomic>
+#include <deque>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <utility>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -35,6 +40,7 @@ public:
     using Emit = std::function<void(const json &)>;
 
     explicit Engine(bool trace) : trace_(trace) {}
+    ~Engine();
 
     bool load_model(const std::string & path, int n_ctx, int n_threads, int n_gpu_layers);
 
@@ -49,6 +55,10 @@ public:
 
     void handle(const json & req, const Emit & emit, const std::function<bool()> & cancelled);
 
+    // 后台把「风格 × 任务」的前缀一个个算好，免得每个组合第一次用都要等几秒。
+    // styles / tasks 为空表示全部。已有的前缀会跳过。
+    void start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks);
+
     json stats() const;
 
     static const char * version() { return "0.1.0"; }
@@ -59,6 +69,7 @@ private:
     Prefix * ensure_task_prefix(const std::string & style_id, const StyleCard & card, Task prompt_task_id,
                                 const std::string & strength, const std::string & action, std::string & err);
     void run(const json & req, const Emit & emit, const std::function<bool()> & cancelled);
+    void warmup_loop(std::vector<std::string> styles, std::vector<std::string> tasks);
     void show_prompt(const json & req, const Emit & emit) const;
     const std::string & default_style() const;
 
@@ -66,6 +77,15 @@ private:
     std::unordered_map<std::string, StyleCard> styles_;
     std::vector<std::string> style_order_;
     bool trace_ = false;
+
+    // 模型缓存只有一份，请求和预热共用；请求优先，预热把锁让出来。
+    std::mutex mu_;
+    std::atomic<int> requests_waiting_{0};
+    std::atomic<bool> warmup_stop_{false};
+    std::atomic<bool> warmup_running_{false};
+    std::thread warmup_thread_;
+    std::mutex pending_mu_;
+    std::deque<std::pair<std::vector<std::string>, std::vector<std::string>>> pending_;
 };
 
 }  // namespace wenyan
