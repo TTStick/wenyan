@@ -1,0 +1,12 @@
+# 模型与参考仓库不入库
+models/
+refs/
+# 构建产物
+engine/build-*/
+engine/build-probe/
+*.o
+*.a
+# 调试截图
+shots/
+# 系统垃圾
+.DS_Store

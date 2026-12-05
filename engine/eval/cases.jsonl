@@ -1,0 +1,24 @@
+{"id": 1, "task": "complete", "style": "wenrou", "text": "今天有点累"}
+{"id": 2, "task": "complete", "style": "wenrou", "text": "你们先吃吧，我"}
+{"id": 3, "task": "complete", "style": "wenrou", "text": "谢谢你陪我聊这么久"}
+{"id": 4, "task": "complete", "style": "zhichang", "text": "这个接口我这边已经"}
+{"id": 5, "task": "complete", "style": "jianding", "text": "这件事我还是想"}
+{"id": 6, "task": "predict", "style": "wenrou", "text": "我今天下班想"}
+{"id": 7, "task": "predict", "style": "wenrou", "text": "外面下雨了，记得"}
+{"id": 8, "task": "predict", "style": "zhichang", "text": "这个方案我再"}
+{"id": 9, "task": "predict", "style": "jianding", "text": "我需要一点时间"}
+{"id": 10, "task": "rewrite_last", "style": "wenrou", "text": "不行"}
+{"id": 11, "task": "rewrite_last", "style": "wenrou", "text": "你怎么又这样"}
+{"id": 12, "task": "rewrite_last", "style": "wenrou", "text": "我们18:30在老地方见吧"}
+{"id": 13, "task": "rewrite_last", "style": "wenrou", "text": "知道了"}
+{"id": 14, "task": "rewrite_last", "style": "zhichang", "text": "这个做不了"}
+{"id": 15, "task": "rewrite_last", "style": "zhichang", "text": "你昨天说的那个东西下午3点前必须给我"}
+{"id": 16, "task": "rewrite_last", "style": "jianding", "text": "对不起对不起真的不好意思打扰你了，就是想问一下那个东西好了没"}
+{"id": 17, "task": "rewrite_last", "style": "jianding", "text": "算了随便你吧"}
+{"id": 18, "task": "action", "style": "wenrou", "text": "你怎么又这样", "action": "更坚定一点，但不要指责对方"}
+{"id": 19, "task": "action", "style": "wenrou", "text": "我不想去", "action": "委婉拒绝，留有余地"}
+{"id": 20, "task": "action", "style": "zhichang", "text": "这个需求有问题", "action": "先说清楚问题，语气放软"}
+{"id": 21, "task": "rewrite_paragraph", "style": "zhichang", "strength": "light", "text": "这个方案我觉得不太好，很多地方都有问题，你重新弄一下。明天上午10点之前要交。"}
+{"id": 22, "task": "rewrite_paragraph", "style": "zhichang", "strength": "strong", "text": "刚才开会你怎么一直在玩手机，我说的话你到底听没听，这样没法合作。"}
+{"id": 23, "task": "rewrite_paragraph", "style": "wenrou", "strength": "medium", "text": "最近状态不太好，事情太多了，有点喘不过气。你别担心，我慢慢来就行。"}
+{"id": 24, "task": "rewrite_paragraph", "style": "jianding", "strength": "medium", "text": "不好意思又麻烦你，我知道你很忙，真的对不起。就是那个表格能不能今天发我一下，谢谢谢谢。"}

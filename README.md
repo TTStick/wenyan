@@ -1,0 +1,53 @@
+# 温言 · 温柔的输入法
+
+一个按你自己想要的方式帮你说话的端侧 AI 输入法。风格由你定义，模型跑在你手机里，建议只是建议。
+
+## 目录
+
+```
+docs/        产品构想、技术调研、方案与路线图、试驾与评测记录
+engine/      温言引擎（C++，链接 llama.cpp）：风格卡、提示词前缀缓存、并行采样、护栏
+  src/       引擎源码
+  styles/    风格卡示例（温软 / 职场·温和专业 / 温柔而坚定）
+  eval/      评测用例
+ime/        输入法 App（CyIME 的 fork，Android，Kotlin + Compose + librime）
+tools/      引擎客户端与评测对比脚本
+models/     模型文件（不入库）
+refs/       参考仓库（llama.cpp 等，不入库）
+shots/      调试截图（不入库）
+```
+
+## 构建
+
+### 引擎（macOS）
+
+```bash
+cmake -S engine -B engine/build-macos \
+  -DWENYAN_LLAMA_DIR=$PWD/refs/llama.cpp -DGGML_METAL=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build-macos -j 8
+```
+
+### 引擎（macOS 试跑）
+
+```bash
+python3 tools/wenyan_client.py --model models/Qwen3.5-0.8B-Q4_K_M.gguf --demo --trace
+```
+
+### 输入法 App
+
+需要 JDK 21（Gradle 守护进程）、NDK 29.0.14206865、SDK CMake 3.22.1。
+
+```bash
+cd ime
+echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
+# 首次需要下载手写模型字表（缺字门禁要它），macOS 自带 python3 太旧，用 3.11+：
+/opt/homebrew/bin/python3.12 -I scripts/prepare-bundled-models.py --models ochwpro
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/CyIME-*-arm64-v8a.apk
+adb shell ime enable com.cyletix.cyime/com.kingzcheung.xime.service.XimeInputMethodService
+adb shell ime set    com.cyletix.cyime/com.kingzcheung.xime.service.XimeInputMethodService
+```
+
+## 许可
+
+输入法 App 基于 CyIME（GPL-3.0），衍生版整体按 GPL-3.0 开源；"Xime" 名称与图标是上游的品牌资产，发布前要换成自己的。引擎与 librime 为宽松许可（MIT / BSD），可跨平台复用。
