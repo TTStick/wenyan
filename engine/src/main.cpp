@@ -5,6 +5,8 @@
 #include <string>
 #include <thread>
 
+#include <ggml-backend.h>
+
 #include "engine.h"
 #include "server.h"
 
@@ -89,11 +91,14 @@ int main(int argc, char ** argv) {
         return 1;
     }
 
-    llama_log_set([](enum ggml_log_level level, const char * text, void *) {
-        if (level >= GGML_LOG_LEVEL_ERROR) {
+    // 只报错；--trace 时把 info 也放出来（模型有没有真放上 GPU 就看这几行）。
+    bool * log_info = new bool(trace);
+    llama_log_set([](enum ggml_log_level level, const char * text, void * user) {
+        const bool want_info = user != nullptr && *static_cast<bool *>(user);
+        if (level >= GGML_LOG_LEVEL_ERROR || (want_info && level == GGML_LOG_LEVEL_INFO)) {
             fprintf(stderr, "%s", text);
         }
-    }, nullptr);
+    }, log_info);
     llama_backend_init();
 
     wenyan::Engine engine(trace);
@@ -106,6 +111,14 @@ int main(int argc, char ** argv) {
     fprintf(stderr, "[engine] 风格卡：");
     for (const auto & id : engine.style_ids()) {
         fprintf(stderr, " %s", id.c_str());
+    }
+    if (trace) {
+        // 有哪些后端、哪些设备，一眼看到（CPU / OpenCL / Hexagon）。
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            fprintf(stderr, "[engine] 设备 %zu：%s（%s）\n", i, ggml_backend_dev_name(dev),
+                    ggml_backend_dev_description(dev));
+        }
     }
     fprintf(stderr, "\n[engine] 就绪，等待请求\n");
     if (warmup) {
