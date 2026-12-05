@@ -239,6 +239,14 @@ private:
                 return;
             }
         }
+        // 排队期间也要能被取消：标志在入队时就建好。
+        const std::string key = cancel_key(conn->id, req);
+        {
+            std::lock_guard<std::mutex> lk(cancel_mu_);
+            if (!cancels_.count(key)) {
+                cancels_[key] = std::make_shared<std::atomic<bool>>(false);
+            }
+        }
         std::lock_guard<std::mutex> lk(qmu_);
         queue_.emplace_back(conn, std::move(req));
         cv_.notify_all();
@@ -263,11 +271,17 @@ private:
                 job = std::move(queue_.front());
                 queue_.pop_front();
             }
-            auto flag = std::make_shared<std::atomic<bool>>(false);
             const std::string key = cancel_key(job.first->id, job.second);
+            std::shared_ptr<std::atomic<bool>> flag;
             {
                 std::lock_guard<std::mutex> lk(cancel_mu_);
-                cancels_[key] = flag;
+                auto it = cancels_.find(key);
+                if (it != cancels_.end()) {
+                    flag = it->second;
+                } else {
+                    flag = std::make_shared<std::atomic<bool>>(false);
+                    cancels_[key] = flag;
+                }
             }
             const std::shared_ptr<Conn> conn = job.first;
             try {

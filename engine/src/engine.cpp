@@ -300,6 +300,12 @@ void Engine::run(const json & req, const Emit & emit, const std::function<bool()
         return;
     }
 
+    if (cancelled()) {
+        emit(json{{"id", id}, {"type", "done"}, {"task", spec.name}, {"style", style_id}, {"cancelled", true},
+                  {"items", json::array()}});
+        return;
+    }
+
     std::string err;
     Prefix * prefix = ensure_task_prefix(style_id, card, prompt_task(task), strength, action, err);
     if (!prefix) {
