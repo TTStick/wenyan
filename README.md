@@ -27,6 +27,36 @@ cmake -S engine -B engine/build-macos \
 cmake --build engine/build-macos -j 8
 ```
 
+### 引擎（Android，优化版）
+
+```bash
+NDK=$HOME/Library/Android/sdk/ndk/29.0.14206865
+cmake -S engine -B engine/build-android-opt \
+  -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS="-march=armv8.7a+fp16+dotprod+i8mm -fvectorize -ffp-contract=fast" \
+  -DCMAKE_CXX_FLAGS="-march=armv8.7a+fp16+dotprod+i8mm -fvectorize -ffp-contract=fast" \
+  -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fomit-frame-pointer" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fomit-frame-pointer" \
+  -DWENYAN_LLAMA_DIR=$PWD/refs/llama.cpp \
+  -DGGML_NATIVE=OFF -DGGML_CPU_REPACK=ON -DGGML_OPENMP=OFF \
+  -DCMAKE_EXE_LINKER_FLAGS="-s"
+cmake --build engine/build-android-opt -j 8
+```
+
+`-march` 那一行不能省：不加的话没有 dotprod/i8mm，前缀预填充要慢三倍。`GGML_OPENMP=OFF` 也是必须的，
+NDK 的 `libomp.so` 在手机上不存在。
+
+### 真机部署
+
+```bash
+tools/device_engine.sh start     # 推到 /data/local/tmp/wenyan/，用 --tcp 8799 起引擎
+tools/device_engine.sh log
+adb forward tcp:8799 tcp:8799
+python3 tools/wenyan_client.py --tcp 8799 --demo
+```
+
 ### 引擎（macOS 试跑）
 
 ```bash
