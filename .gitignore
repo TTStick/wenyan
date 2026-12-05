@@ -10,3 +10,4 @@ engine/build-probe/
 shots/
 # 系统垃圾
 .DS_Store
+ime/
