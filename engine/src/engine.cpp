@@ -484,6 +484,39 @@ void Engine::handle(const json & req, const Emit & emit, const std::function<boo
         styles_.erase(style_id);
         style_order_.erase(std::remove(style_order_.begin(), style_order_.end(), style_id), style_order_.end());
         emit(json{{"id", id}, {"type", "style_dropped"}, {"styles", style_order_}});
+    } else if (op == "set_styles") {
+        // 整份替换：App 里删掉的卡，引擎这边也要真的消失（不然换个名字又冒出来）。
+        std::vector<std::string> ids;
+        std::vector<json> cards;
+        if (req.contains("cards") && req.at("cards").is_array()) {
+            cards = req.at("cards").get<std::vector<json>>();
+        }
+        std::string first_err;
+        for (const auto & card : cards) {
+            if (!card.is_object()) {
+                continue;
+            }
+            std::string err;
+            if (load_style(card, err)) {
+                ids.push_back(card.value("id", ""));
+            } else if (first_err.empty()) {
+                first_err = err;
+            }
+        }
+        for (auto it = styles_.begin(); it != styles_.end();) {
+            if (std::find(ids.begin(), ids.end(), it->first) == ids.end()) {
+                llm_.drop_prefixes_with_key_prefix(it->first + "/");
+                it = styles_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        style_order_ = ids;
+        json ev = {{"id", id}, {"type", "styles_changed"}, {"styles", style_order_}};
+        if (!first_err.empty()) {
+            ev["message"] = first_err;
+        }
+        emit(ev);
     } else if (op == "prompt") {
         show_prompt(req, emit);
     } else if (op == "run") {
