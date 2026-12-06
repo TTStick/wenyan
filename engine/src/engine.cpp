@@ -87,10 +87,10 @@ int64_t stop_at_sentence_end(const std::string & visible) {
     return nl != std::string::npos ? (int64_t) nl : -1;
 }
 
-// 联想：接到一个停顿就停（标点不算），最多 8 个字。
+// 联想：接到一个停顿就停（标点不算），最多 cap 个字（力度越大给得越长）。
 // 开头的标点是正常的接续——「今天有点累」本来就该接「，早点睡吧」——
 // 所以开头的那个标点要留着，从它后面再开始找下一个停顿。
-int64_t stop_at_phrase(const std::string & visible) {
+int64_t stop_at_phrase(const std::string & visible, int cap) {
     static const char * marks[] = {"，", "。", "！", "？", "、", "；", "：", ",", ".", "!", "?", ":", "…",
                                    "～", "~", "—", "\n"};
     size_t from = 0;
@@ -111,7 +111,7 @@ int64_t stop_at_phrase(const std::string & visible) {
     while (i < visible.size()) {
         const unsigned char c = (unsigned char) visible[i];
         i += c < 0x80 ? 1 : (c < 0xE0 ? 2 : (c < 0xF0 ? 3 : 4));
-        if (++chars >= 8) {
+        if (++chars >= cap) {
             return (int64_t) std::min(i, visible.size());
         }
     }
@@ -217,9 +217,17 @@ std::vector<common_chat_msg> Engine::build_messages(const StyleCard & card, Task
         // 段落润色是整段输入整段输出，单句的改写示例会把模型带成"只答一句"，所以不放示例。
         add("user", std::string(kParagraphCue) + kPlaceholder + kParagraphTail);
     } else {
-        for (const auto & pair : card.pairs) {
-            add("user", std::string(kRewriteCue) + pair.from + kRewriteTail);
-            add("assistant", pair.to);
+        // 示例对最多 8 组、学到的说法最多 6 条：再多前缀就放不下了（单条序列 2048 个位置）。
+        const size_t n_pairs = std::min<size_t>(card.pairs.size(), 8);
+        for (size_t i = 0; i < n_pairs; ++i) {
+            add("user", std::string(kRewriteCue) + card.pairs[i].from + kRewriteTail);
+            add("assistant", card.pairs[i].to);
+        }
+        // 用户自己采纳过的改法：这是她的口味，比内置示例更有说服力。
+        const size_t n_learned = std::min<size_t>(card.learned.size(), 6);
+        for (size_t i = card.learned.size() - n_learned; i < card.learned.size(); ++i) {
+            add("user", std::string(kRewriteCue) + card.learned[i].from + kRewriteTail);
+            add("assistant", card.learned[i].to);
         }
         add("user", std::string(kRewriteCue) + kPlaceholder + kRewriteTail);
     }
@@ -365,9 +373,11 @@ void Engine::run(const json & req, const Emit & emit, const std::function<bool()
     }
 
     std::function<int64_t(const std::string &)> stop_at;
+    // 力度越大，联想给得更长一点，别老是「呀」「～」这种一个字的候选。
+    const int phrase_cap = strength == "strong" ? 12 : 8;
     switch (task) {
         case Task::Predict:
-            stop_at = stop_at_phrase;
+            stop_at = [phrase_cap](const std::string & v) { return stop_at_phrase(v, phrase_cap); };
             break;
         case Task::Complete:
             stop_at = stop_at_sentence_end;

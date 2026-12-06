@@ -123,6 +123,27 @@ StyleCard style_from_json(const nlohmann::json & card) {
         }
     }
 
+    if (card.contains("learned") && !card.at("learned").is_null()) {
+        const auto & learned = card.at("learned");
+        if (learned.is_array()) {
+            for (const auto & p : learned) {
+                if (p.is_object() && p.contains("from") && p.contains("to") && p.at("from").is_string()
+                    && p.at("to").is_string()) {
+                    ExamplePair pair;
+                    pair.from = trim(p.at("from").get<std::string>());
+                    pair.to = trim(p.at("to").get<std::string>());
+                    if (!pair.from.empty() && !pair.to.empty()) {
+                        c.learned.push_back(pair);
+                    }
+                }
+            }
+        }
+        // 太多会把前缀撑长，只留最近的十条。
+        if (c.learned.size() > 10) {
+            c.learned.erase(c.learned.begin(), c.learned.end() - 10);
+        }
+    }
+
     if (card.contains("dials") && card.at("dials").is_object()) {
         const auto & d = card.at("dials");
         c.dials.gentle = get_number(d, "gentle", c.dials.gentle);
@@ -202,7 +223,13 @@ std::string style_block(const StyleCard & c, bool with_lists) {
     }
     if (with_lists && !c.pairs.empty()) {
         out += "改写示例：\n";
-        for (const auto & p : c.pairs) {
+        for (const auto & p : (c.pairs.size() <= 6 ? c.pairs : std::vector<ExamplePair>(c.pairs.begin(), c.pairs.begin() + 6))) {
+            out += "原：" + p.from + " → 改：" + p.to + "\n";
+        }
+    }
+    if (with_lists && !c.learned.empty()) {
+        out += "她以前采纳过的改法：\n";
+        for (const auto & p : c.learned) {
             out += "原：" + p.from + " → 改：" + p.to + "\n";
         }
     }

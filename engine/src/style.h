@@ -35,6 +35,7 @@ struct StyleCard {
     std::string description;
     std::vector<std::string> examples;      // 这位用户自己喜欢的说法
     std::vector<ExamplePair> pairs;         // 原句 → 想说成的样子
+    std::vector<ExamplePair> learned;       // 用户采纳过的改写，越攒越像她自己的说法
     std::vector<std::string> prefer;
     std::vector<std::string> avoid;
     std::vector<std::string> banned;        // 绝对不能出现的词
