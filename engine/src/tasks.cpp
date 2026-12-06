@@ -143,7 +143,9 @@ std::string task_instruction(Task t, const std::string & strength, const std::st
         case Task::RewriteParagraph:
             return "任务：用户会给你一段话，请润色之后作为助手消息回复。力度：" + strength_text(strength)
                 + "。意思、事实、信息量都不能减少，原来的段落划分保持不变；" + keep
-                + "。只输出润色后的整段文字，不要解释，不要缩写成一两句。";
+                + "。前面几轮是风格示例，只参考语气，不要照抄里面的句子，更不要把示例拼起来——"
+                  "输入很短的时候，就照原意写这么短。"
+                  "只输出润色后的整段文字，不要解释，不要缩写成一两句。";
         case Task::Action:
         default:
             return "任务：用户会给你一句话，请按\"" + action + "\"的方向重说一遍，同时保持上面的风格，作为助手消息回复。意思不能变；"
