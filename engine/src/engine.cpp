@@ -512,6 +512,10 @@ void Engine::handle(const json & req, const Emit & emit, const std::function<boo
             }
         }
         style_order_ = ids;
+        // 刚换完卡就把第一张热起来，别等用户打下第一句话才现算前缀。
+        if (!style_order_.empty()) {
+            start_warmup({style_order_.front()}, {}, /*lock_held=*/true);
+        }
         json ev = {{"id", id}, {"type", "styles_changed"}, {"styles", style_order_}};
         if (!first_err.empty()) {
             ev["message"] = first_err;
@@ -552,7 +556,8 @@ Engine::~Engine() {
     }
 }
 
-void Engine::start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks) {
+void Engine::start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks,
+                         bool lock_held) {
     std::vector<std::string> want_styles = styles.empty() ? style_order_ : styles;
     std::vector<std::string> want_tasks = tasks;
     if (want_tasks.empty()) {
@@ -564,11 +569,18 @@ void Engine::start_warmup(const std::vector<std::string> & styles, const std::ve
     // 指定了当前卡（App 连上来时会这么发）：别的卡的动作条前缀先清掉，
     // 否则「每张卡四个动作 + 每张卡三个任务」会超过序列槽上限，互相挤。
     if (!styles.empty()) {
-        std::lock_guard<std::mutex> lk(mu_);
         const std::string keep = styles.front() + "/";
-        llm_.drop_prefixes_where([&](const std::string & key) {
-            return key.find("/action/") != std::string::npos && key.compare(0, keep.size(), keep) != 0;
-        });
+        auto prune = [&] {
+            llm_.drop_prefixes_where([&](const std::string & key) {
+                return key.find("/action/") != std::string::npos && key.compare(0, keep.size(), keep) != 0;
+            });
+        };
+        if (lock_held) {
+            prune();
+        } else {
+            std::lock_guard<std::mutex> lk(mu_);
+            prune();
+        }
     }
     {
         std::lock_guard<std::mutex> lk(pending_mu_);

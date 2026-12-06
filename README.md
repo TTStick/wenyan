@@ -48,7 +48,13 @@ cmake --build engine/build-android-opt -j 8
 `-march` 那一行不能省：不加的话没有 dotprod/i8mm，前缀预填充要慢三倍。`GGML_OPENMP=OFF` 也是必须的，
 NDK 的 `libomp.so` 在手机上不存在。
 
-### 真机部署
+### 打包进 App（新）
+
+引擎编好后会在 `:app:assembleDebug` 时自动打进 APK（`libwenyan_engine.so`），
+App 里「设置 › 温言」可以启动引擎、导入模型（选 `.gguf`）。这样不用 adb 也能跑。
+开发期仍然可以用下面的 adb 方式，两者共用 8799 端口，谁先起来就用谁。
+
+### 真机部署（开发期）
 
 ```bash
 tools/device_engine.sh start     # 推到 /data/local/tmp/wenyan/，用 --tcp 8799 起引擎

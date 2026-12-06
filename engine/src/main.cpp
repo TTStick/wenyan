@@ -122,8 +122,12 @@ int main(int argc, char ** argv) {
     }
     fprintf(stderr, "\n[engine] 就绪，等待请求\n");
     if (warmup) {
-        // 前缀第一次算要几秒，放到后台先把每张卡都备好，用户真正打字时就不用等。
-        engine.start_warmup({}, {});
+        // 只热第一张卡（App 会把当前选中的卡放在最前面）：三张卡全热要好几十秒，
+        // 换卡时 App 会再发一次 warmup，那时再算新的就行。
+        const auto ids = engine.style_ids();
+        if (!ids.empty()) {
+            engine.start_warmup({ids.front()}, {});
+        }
     }
 
     wenyan::ServerConfig cfg;

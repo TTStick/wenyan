@@ -49,8 +49,3 @@ target_include_directories(wenyan-engine PRIVATE
     ${WENYAN_LLAMA_DIR}/vendor
 )
 target_link_libraries(wenyan-engine PRIVATE llama-common llama)
-
-
-add_executable(wenyan-probe probe/probe.cpp)
-target_include_directories(wenyan-probe PRIVATE ${WENYAN_LLAMA_DIR}/include ${WENYAN_LLAMA_DIR}/ggml/include)
-target_link_libraries(wenyan-probe PRIVATE llama)

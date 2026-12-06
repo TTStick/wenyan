@@ -57,7 +57,9 @@ public:
 
     // 后台把「风格 × 任务」的前缀一个个算好，免得每个组合第一次用都要等几秒。
     // styles / tasks 为空表示全部。已有的前缀会跳过。
-    void start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks);
+    // lock_held：调用方已经持有 mu_ 时传 true（set_styles 在锁里调用，不能再锁一次）。
+    void start_warmup(const std::vector<std::string> & styles, const std::vector<std::string> & tasks,
+                      bool lock_held = false);
 
     json stats() const;
 
