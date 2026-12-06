@@ -48,6 +48,8 @@ struct StyleCard {
 StyleCard style_from_json(const nlohmann::json & card);
 
 // 把风格卡写成给模型看的说明文字。
-std::string style_block(const StyleCard & card);
+// with_lists：是否把示例句和改写对写进风格块。
+// 它们已经作为对话轮放进提示词时就不用再列一遍——重复列出会让小模型照着抄。
+std::string style_block(const StyleCard & card, bool with_lists = true);
 
 }  // namespace wenyan

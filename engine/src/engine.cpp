@@ -202,7 +202,10 @@ std::vector<common_chat_msg> Engine::build_messages(const StyleCard & card, Task
         m.content = content;
         msgs.push_back(std::move(m));
     };
-    add("system", std::string(kPreamble) + "\n\n" + style_block(card) + "\n\n" + task_instruction(prompt_task_id, strength, action));
+    // 联想/补全/改写会把示例作为对话轮放进去；只有段落润色没有对话轮，才把示例列在风格块里。
+    const bool lists_in_block = prompt_task_id == Task::RewriteParagraph;
+    add("system", std::string(kPreamble) + "\n\n" + style_block(card, lists_in_block) + "\n\n"
+                  + task_instruction(prompt_task_id, strength, action));
     if (task_spec(prompt_task_id).prefill) {
         for (const auto & example : card.examples) {
             add("user", kContinueCue);
@@ -298,10 +301,14 @@ void Engine::run(const json & req, const Emit & emit, const std::function<bool()
     }
     const StyleCard & card = it->second;
     const TaskSpec & spec = task_spec(task);
-    // 风格卡里的示例句和改写示例，用来判断候选是不是在照抄。
+    // 判断候选是不是在照抄：
+    // - 抄「听起来像我」的示例句是问题（联想/补全里等于什么都没说）；
+    // - 改写任务给出示例对里的写法，正是它该做的，不算抄。
     std::vector<std::string> references = card.examples;
-    for (const auto & pair : card.pairs) {
-        references.push_back(pair.to);
+    if (task != Task::RewriteLast && task != Task::Action && task != Task::RewriteParagraph) {
+        for (const auto & pair : card.pairs) {
+            references.push_back(pair.to);
+        }
     }
     const int n = std::max(1, std::min(6, req.value("n", spec.default_n)));
     const std::string strength = req.value("strength", "medium");

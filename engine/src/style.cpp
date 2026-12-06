@@ -160,7 +160,7 @@ StyleCard style_from_json(const nlohmann::json & card) {
     return c;
 }
 
-std::string style_block(const StyleCard & c) {
+std::string style_block(const StyleCard & c, bool with_lists) {
     const Dials & d = c.dials;
     std::string out;
     out += "【这位用户想怎么说话】\n";
@@ -194,13 +194,13 @@ std::string style_block(const StyleCard & c) {
     }
     out += addressing + "。\n";
 
-    if (!c.examples.empty()) {
+    if (with_lists && !c.examples.empty()) {
         out += "示例（这位用户自己喜欢的说法）：\n";
         for (const auto & e : c.examples) {
             out += "- " + e + "\n";
         }
     }
-    if (!c.pairs.empty()) {
+    if (with_lists && !c.pairs.empty()) {
         out += "改写示例：\n";
         for (const auto & p : c.pairs) {
             out += "原：" + p.from + " → 改：" + p.to + "\n";

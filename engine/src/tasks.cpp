@@ -138,7 +138,8 @@ std::string task_instruction(Task t, const std::string & strength, const std::st
                    "只写接下去的部分，不要重复已有的字。说到一个自然的停顿就收尾，不超过一句话。只输出接下去的内容。";
         case Task::RewriteLast:
             return "任务：用户会给你一句话，请把它按上面的风格重说一遍，作为助手消息回复。意思不能变；" + keep
-                + "。前面几轮对话只是参考语气，不要照抄里面的句子，要针对用户这次说的话来写。"
+                + "。前面几轮对话只是参考语气，示例里提到的具体时间、地点、人、事情都不能出现在结果里，"
+                  "除非用户这次也提到了；要针对用户这次说的话来写。"
                   "只输出改写后的那一句，不要解释，不要编号。";
         case Task::RewriteParagraph:
             return "任务：用户会给你一段话，请润色之后作为助手消息回复。力度：" + strength_text(strength)
@@ -149,7 +150,8 @@ std::string task_instruction(Task t, const std::string & strength, const std::st
         case Task::Action:
         default:
             return "任务：用户会给你一句话，请按\"" + action + "\"的方向重说一遍，同时保持上面的风格，作为助手消息回复。意思不能变；"
-                   + keep + "。前面几轮对话只是参考语气，不要照抄里面的句子，要针对用户这次说的话来写。"
+                   + keep + "。前面几轮对话只是参考语气，示例里提到的具体时间、地点、人、事情都不能出现在结果里，"
+                     "除非用户这次也提到了；要针对用户这次说的话来写。"
                      "只输出改写后的那一句，不要解释，不要编号。";
     }
 }
