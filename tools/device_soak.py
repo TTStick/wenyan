@@ -6,6 +6,7 @@
     python3 tools/device_soak.py --seconds 60 --task rewrite_last --text "不行"
 """
 import argparse
+import os
 import json
 import socket
 import subprocess
@@ -13,8 +14,12 @@ import sys
 import time
 
 
+def adb_args(serial):
+    return ["adb"] + (["-s", serial] if serial else [])
+
+
 def adb_temps(serial):
-    out = subprocess.run(["adb", "-s", serial, "shell",
+    out = subprocess.run(adb_args(serial) + ["shell",
                           "for z in /sys/class/thermal/thermal_zone*; do t=$(cat $z/type); v=$(cat $z/temp); "
                           "echo \"$t $v\"; done | grep -E '^(cpu-0-0-0|cpu-1-0-0|gpuss-0|quiet_therm|shell_front|battery)'"],
                          capture_output=True, text=True).stdout
@@ -26,7 +31,7 @@ def adb_temps(serial):
                 vals[parts[0]] = int(parts[1]) / 1000.0
             except ValueError:
                 pass
-    fr = subprocess.run(["adb", "-s", serial, "shell",
+    fr = subprocess.run(adb_args(serial) + ["shell",
                          "for c in 6 7; do echo -n \"$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq) \"; done"],
                         capture_output=True, text=True).stdout.split()
     freqs = [int(x) // 1000 for x in fr if x.isdigit()]
@@ -50,7 +55,7 @@ def request(port, req, timeout=120):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8799)
-    ap.add_argument("--serial", default="f8bfc4d9")
+    ap.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", ""))
     ap.add_argument("--seconds", type=float, default=120)
     ap.add_argument("--every", type=float, default=1.5, help="两条请求之间歇多久")
     ap.add_argument("--task", default="predict")

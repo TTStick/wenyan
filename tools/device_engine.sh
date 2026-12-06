@@ -9,14 +9,20 @@
 #   tools/device_engine.sh stats
 #   tools/device_engine.sh temps
 #
-# 环境变量：SERIAL（adb 序列号，默认 f8bfc4d9）、ROOT=1（以 root 身份起引擎）
+# 环境变量：SERIAL（adb 序列号；只有一台设备时可以省略）、ROOT=1（以 root 身份起引擎）
 set -euo pipefail
 
-SERIAL="${SERIAL:-f8bfc4d9}"
+# 没指定序列号就用 ANDROID_SERIAL；只有一台设备时 adb 会自己选。
+SERIAL="${SERIAL:-${ANDROID_SERIAL:-}}"
+if [ -n "$SERIAL" ]; then
+  ADB=(adb -s "$SERIAL")
+else
+  ADB=(adb)
+fi
 DIR=/data/local/tmp/wenyan
 PORT=8799
 
-adb_() { adb -s "$SERIAL" "$@"; }
+adb_() { "${ADB[@]}" "$@"; }
 
 is_running() {
   adb_ shell "pidof wenyan-engine" 2>/dev/null | tr -d '\r' | grep -q '[0-9]'

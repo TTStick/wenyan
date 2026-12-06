@@ -84,6 +84,15 @@ adb shell ime enable com.cyletix.cyime/com.kingzcheung.xime.service.XimeInputMet
 adb shell ime set    com.cyletix.cyime/com.kingzcheung.xime.service.XimeInputMethodService
 ```
 
+## 仓库
+
+- 本仓库：<https://github.com/TTStick/wenyan>（引擎、风格卡、文档、工具）
+- 输入法 App：<https://github.com/TTStick/wenyan-ime>（CyIME 的衍生分支，GPL-3.0）
+
 ## 许可
 
-输入法 App 基于 CyIME（GPL-3.0），衍生版整体按 GPL-3.0 开源；"Xime" 名称与图标是上游的品牌资产，发布前要换成自己的。引擎与 librime 为宽松许可（MIT / BSD），可跨平台复用。
+- 本仓库（引擎、工具、文档）：GPL-3.0，见 [LICENSE](LICENSE)
+- 输入法 App：衍生自 [CyIME](https://github.com/Cyletix/CyIME)，按 GPL-3.0 开源，保留上游历史与许可证
+- 依赖：llama.cpp（MIT）、librime（BSD-3-Clause），均未内置进本仓库
+
+如果以后要做 iOS 版或闭源分发，`engine/` 的版权在自己手上，可以单独改成宽松许可——但输入法 App 那部分必须继续遵循 GPL。
